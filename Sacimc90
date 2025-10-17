@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Hub — Movible, Desplegable, Transparente (Prototipo Seguro)</title>
+  <style>
+    :root{--size:340px;--border-size:4px;--bg-alpha:0.06;--accent:#ff3b3b}
+    html,body{height:100%;margin:0;font-family:Inter, system-ui, Arial, sans-serif;background:linear-gradient(180deg,#0f1724 0%, #071024 100%);display:flex;align-items:center;justify-content:center}
+
+    .hub{width:var(--size);height:var(--size);position:fixed;left:20px;top:20px;display:flex;flex-direction:column;backdrop-filter: blur(6px) saturate(120%);-webkit-backdrop-filter: blur(6px) saturate(120%);border-radius:12px;box-sizing:border-box;cursor:grab;z-index:9999;user-select:none;transition:transform .18s ease, opacity .18s ease}
+    .hub::before{content:"";position:absolute;inset:0;border-radius:14px;padding:var(--border-size);background:conic-gradient(from 0deg, red, orange, yellow, lime, cyan, blue, violet, red);-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);-webkit-mask-composite: xor;mask-composite: exclude;pointer-events:none;animation:spin 6s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .inner{position:relative;inset:var(--border-size);background:rgba(10,12,15,var(--bg-alpha));border-radius:8px;margin:var(--border-size);height:calc(100% - calc(var(--border-size)*2));display:flex;flex-direction:column;box-shadow:0 6px 18px rgba(2,6,23,0.6);overflow:hidden}
+    .header{padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:grab}
+    .title{color:#fff;font-weight:600;font-size:14px;opacity:.95}
+    .controls{display:flex;gap:8px;align-items:center}
+    .btn{background:var(--accent);border:none;padding:8px 10px;border-radius:8px;color:white;font-weight:700;cursor:pointer;box-shadow:0 6px 14px rgba(0,0,0,0.35);transition:transform .12s ease, box-shadow .12s ease, opacity .12s ease;font-size:13px}
+    .body{flex:1;padding:12px;display:flex;flex-direction:column;gap:10px}
+    .row{display:flex;gap:8px}
+    .option{flex:1;padding:8px;border-radius:8px;background:rgba(255,255,255,0.03);display:flex;align-items:center;justify-content:space-between}
+    .label{color:#fff;font-weight:700}
+    .small{font-size:12px;opacity:.8;color:#ddd}
+    .minimized{width:64px;height:64px;border-radius:12px}
+
+    /* Canvas area styles for the prototype simulation */
+    #simArea{position:fixed;right:20px;bottom:20px;left:calc(20px + var(--size));top:20px;background:linear-gradient(180deg,#071022 0%, #041019 100%);border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,0.02);}
+    .player, .enemy, .platform{position:absolute;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700}
+    .player{width:40px;height:40px;background:#1e90ff}
+    .enemy{width:40px;height:40px;background:#8b0000}
+    .platform{height:10px;background:rgba(255,255,255,0.08);border-radius:4px}
+    .nameTag{position:absolute;transform:translate(-50%,-140%);white-space:nowrap;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,0.6);font-size:12px}
+
+  </style>
+</head>
+<body>
+  <div id="hub" class="hub" role="dialog" aria-label="Hub">
+    <div class="inner">
+      <div class="header" id="dragHandle">
+        <div class="title">Hub — Prototipo Seguro</div>
+        <div class="controls">
+          <button id="minBtn" class="btn" title="Minimizar">—</button>
+          <button id="closeBtn" class="btn" title="Cerrar">×</button>
+        </div>
+      </div>
+
+      <div class="body">
+        <div class="row">
+          <div class="option">
+            <div>
+              <div class="label">Modo Carrera</div>
+              <div class="small">Crea plataformas temporales bajo el jugador (prototipo)</div>
+            </div>
+            <button id="opt1" class="btn">OFF</button>
+          </div>
+          <div class="option">
+            <div>
+              <div class="label">ESP</div>
+              <div class="small">Muestra nombres reales en rojo sobre enemigos (prototipo)</div>
+            </div>
+            <button id="opt2" class="btn">OFF</button>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="option">
+            <div>
+              <div class="label">FLE (Audio)</div>
+              <div class="small">Simula escucha por distancia — solo enemigos con "voz"</div>
+            </div>
+            <button id="opt3" class="btn">OFF</button>
+          </div>
+
+          <div class="option">
+            <div>
+              <div class="label">Reset</div>
+              <div class="small">Restablece la simulación</div>
+            </div>
+            <button id="resetBtn" class="btn">Reset</button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <div id="simArea" aria-hidden="false"></div>
+
+  <script>
+    // Nota importante: ESTE PROTOTIPO es totalmente seguro y no interactúa con juegos ni exploits.
+    // Simula visual y sonoramente las funciones que pediste para fines educativos y de diseño.
+
+    // --- Drag & Drop hub ---
+    (function(){
+      const hub = document.getElementById('hub');
+      const handle = document.getElementById('dragHandle');
+      let dragging = false, offsetX=0, offsetY=0;
+      handle.addEventListener('pointerdown',(e)=>{dragging=true;const r=hub.getBoundingClientRect();offsetX=e.clientX-r.left;offsetY=e.clientY-r.top;hub.setPointerCapture(e.pointerId)});
+      window.addEventListener('pointermove',(e)=>{if(!dragging) return; let x=e.clientX-offsetX,y=e.clientY-offsetY; const vw=window.innerWidth,vh=window.innerHeight; const rect=hub.getBoundingClientRect(); x=Math.min(Math.max(6,x),vw-rect.width-6); y=Math.min(Math.max(6,y),vh-rect.height-6); hub.style.left=x+'px'; hub.style.top=y+'px';});
+      window.addEventListener('pointerup',()=>dragging=false);
+      document.getElementById('minBtn').addEventListener('click',()=>{hub.classList.toggle('minimized')});
+      document.getElementById('closeBtn').addEventListener('click',()=>{hub.style.display='none'});
+    })();
+
+    // --- Simulation scene ---
+    const sim = document.getElementById('simArea');
+    const W = sim.clientWidth, H = sim.clientHeight;
+    // Make sim responsive
+    function resizeSim(){sim.style.left = (parseInt(getComputedStyle(document.getElementById('hub')).left) + parseInt(getComputedStyle(document.getElementById('hub')).width)) + 'px';}
+    window.addEventListener('resize',()=>{});
+
+    // Create player
+    const player = document.createElement('div'); player.className='player'; player.style.left='120px'; player.style.top='120px'; player.textContent='P'; sim.appendChild(player);
+    let playerPos = {x:120,y:120};
+
+    // Allow player movement with arrow keys / WASD for demo
+    const speed = 2.6;
+    const keys = {}; window.addEventListener('keydown',e=>keys[e.key]=true); window.addEventListener('keyup',e=>keys[e.key]=false);
+
+    // Platforms list
+    const platforms = [];
+
+    // Enemies (some with "voice")
+    const enemies = [];
+    const enemySpecs = [ {x:400,y:100,name:'Enemigo_A',hasVoice:true}, {x:600,y:220,name:'Enemigo_B',hasVoice:false}, {x:300,y:320,name:'Enemigo_C',hasVoice:true} ];
+
+    // Audio context & enemy audio nodes (simulated voice using oscillator + gain)
+    const audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    function createEnemyElement(spec){
+      const el = document.createElement('div'); el.className='enemy'; el.style.left=spec.x+'px'; el.style.top=spec.y+'px'; el.textContent='E';
+      const name = document.createElement('div'); name.className='nameTag'; name.textContent = spec.name; name.style.color = spec.hasVoice? 'red':'#fff'; name.style.display='none'; el.appendChild(name);
+      sim.appendChild(el);
+
+      // audio nodes
+      let osc=null,gain=null;
+      if(spec.hasVoice){ osc = audioCtx.createOscillator(); gain = audioCtx.createGain(); osc.frequency.value = 220 + Math.random()*200; gain.gain.value=0; osc.connect(gain); gain.connect(audioCtx.destination); osc.start(); }
+
+      return {el,name,spec,osc,gain};
+    }
+
+    enemySpecs.forEach(s=>enemies.push(createEnemyElement(s)));
+
+    // Toggle states
+    let mode1=false, mode2=false, mode3=false;
+    const btn1 = document.getElementById('opt1'); const btn2 = document.getElementById('opt2'); const btn3 = document.getElementById('opt3'); const resetBtn = document.getElementById('resetBtn');
+
+    btn1.addEventListener('click',()=>{mode1=!mode1; btn1.textContent = mode1? 'ON':'OFF';});
+    btn2.addEventListener('click',()=>{mode2=!mode2; btn2.textContent = mode2? 'ON':'OFF'; enemies.forEach(e=>e.name.style.display = mode2? 'block':'none');});
+    btn3.addEventListener('click',async ()=>{
+      // resume audio context on user gesture
+      if(audioCtx.state === 'suspended') await audioCtx.resume();
+      mode3=!mode3; btn3.textContent = mode3? 'ON':'OFF';
+    });
+    resetBtn.addEventListener('click',()=>{ // clear platforms and reset player
+      platforms.forEach(p=>p.el.remove()); platforms.length=0; playerPos={x:120,y:120}; player.style.left='120px'; player.style.top='120px'; });
+
+    // Helper: spawn platform under player
+    function spawnPlatform(x,y){ const el = document.createElement('div'); el.className='platform'; el.style.left = (x-40)+'px'; el.style.width = '96px'; el.style.top = (y+28)+'px'; sim.appendChild(el); platforms.push({el,life:520}); }
+
+    // Game loop for simulation
+    function loop(){
+      // Movement
+      let dx=0,dy=0; if(keys['ArrowLeft']||keys['a']) dx -= speed; if(keys['ArrowRight']||keys['d']) dx += speed; if(keys['ArrowUp']||keys['w']) dy -= speed; if(keys['ArrowDown']||keys['s']) dy += speed;
+      if(dx||dy){ playerPos.x += dx; playerPos.y += dy; player.style.left = playerPos.x + 'px'; player.style.top = playerPos.y + 'px';
+        if(mode1){ // spawn platforms continuously while moving
+          spawnPlatform(playerPos.x+20, playerPos.y+20);
+        }
+      }
+
+      // Update platforms lifecycle (fade and remove)
+      for(let i=platforms.length-1;i>=0;i--){ const p=platforms[i]; p.life -= 16; const op = Math.max(0, p.life/520); p.el.style.opacity = op; if(p.life<=0){ p.el.remove(); platforms.splice(i,1); } }
+
+      // Update enemies (simple patrol)
+      enemies.forEach((en,i)=>{
+        // small sinus motion
+        const t = Date.now()/1000 + i;
+        const sx = en.spec.x + Math.sin(t)*40; const sy = en.spec.y + Math.cos(t*1.2)*24;
+        en.el.style.left = sx + 'px'; en.el.style.top = sy + 'px';
+        // name tag positioning
+        en.name.style.left = '50%';
+        // audio distance calculation
+        const ex = sx+20, ey = sy+20; const px = playerPos.x+20, py = playerPos.y+20;
+        const dist = Math.hypot(ex-px, ey-py);
+        // ESP: show name if toggled (already managed on toggle)
+        // FLE: spatial audio simulation
+        if(en.spec.hasVoice && en.gain){
+          if(mode3){
+            // distance-based volume curve: near<100:1, 100-300:grad, >400:0
+            let vol = 0;
+            if(dist < 100) vol = 0.8;
+            else if(dist < 300) vol = 0.4 * (1 - (dist-100)/200);
+            else vol = 0;
+            en.gain.gain.setTargetAtTime(vol, audioCtx.currentTime, 0.05);
+          } else {
+            en.gain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
+          }
+        }
+      });
+
+      requestAnimationFrame(loop);
+    }
+
+    loop();
+
+    // Start audio on first user interaction (browser policy)
+    window.addEventListener('pointerdown',()=>{ if(audioCtx.state==='suspended'){ audioCtx.resume(); } },{once:true});
+
+    // Accessibility: click player to center
+    player.addEventListener('click',()=>{ playerPos = {x: Math.max(40, Math.min(sim.clientWidth-80, playerPos.x)), y: Math.max(40, Math.min(sim.clientHeight-80, playerPos.y))}; player.style.left = playerPos.x + 'px'; player.style.top = playerPos.y + 'px'; });
+
+  </script>
+</body>
+</html>
